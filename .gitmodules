@@ -1,0 +1,18 @@
+[submodule "ref-git/MiniCPM"]
+	path = ref-git/MiniCPM
+	url = https://github.com/OpenBMB/MiniCPM.git
+[submodule "ref-git/ForgeTrain"]
+	path = ref-git/ForgeTrain
+	url = https://github.com/OpenBMB/ForgeTrain.git
+[submodule "ref-git/VoxCPM"]
+	path = ref-git/VoxCPM
+	url = https://github.com/OpenBMB/VoxCPM.git
+[submodule "ref-git/MiniCPM-OCR"]
+	path = ref-git/MiniCPM-OCR
+	url = https://github.com/OpenBMB/MiniCPM-OCR.git
+[submodule "ref-git/MiniCPM-V"]
+	path = ref-git/MiniCPM-V
+	url = https://github.com/OpenBMB/MiniCPM-V.git
+[submodule "ref-git/PilotDeck"]
+	path = ref-git/PilotDeck
+	url = https://github.com/OpenBMB/PilotDeck.git
