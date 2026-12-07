@@ -1,0 +1,26 @@
+{
+  "version": "zh_essay_editing_enhanced",
+  "total": 27611,
+  "train": 24849,
+  "valid": 2762,
+  "by_source": {
+    "belle_writing_guide": 8000,
+    "coig_wiki": 1499,
+    "belle_general": 4000,
+    "belle_editing": 10000,
+    "sharegpt_zh": 1993,
+    "coig_exam_chinese": 421,
+    "oasst1_zh": 698,
+    "coig_traditional": 1000
+  },
+  "by_task": {
+    "essay_editing": 10000,
+    "essay_writing": 8421,
+    "essay_material": 1000,
+    "zh_general": 5499,
+    "zh_dialogue": 2691
+  },
+  "avg_output_len": 204,
+  "editing_ratio": "36.2%",
+  "writing_ratio": "34.1%"
+}

@@ -1,0 +1,39 @@
+{
+  "version": "math_expert",
+  "total": 46649,
+  "train": 41984,
+  "valid": 4665,
+  "math_cot_count": 33256,
+  "math_cot_ratio": "71.3%",
+  "by_source": {
+    "metamath": 20000,
+    "dolly_brainstorming": 486,
+    "gsm8k_socratic": 7000,
+    "math_prealgebra": 1000,
+    "math_intermediate_algebra": 1000,
+    "math_counting_and_probability": 771,
+    "alpaca_gpt4": 1998,
+    "belle_0.5m": 2947,
+    "coig_zhihu": 750,
+    "oasst1": 1995,
+    "math_algebra": 1000,
+    "opus100": 1941,
+    "coig_exam": 750,
+    "dolly_open_qa": 1001,
+    "math_precalculus": 746,
+    "math_number_theory": 869,
+    "coig_logi_qa": 421,
+    "dolly_closed_qa": 479,
+    "math_geometry": 870,
+    "coig_coig_pc": 625
+  },
+  "by_task": {
+    "math_cot": 33256,
+    "general_qa": 3964,
+    "zh_general": 5493,
+    "dialogue": 1995,
+    "translate_en2zh": 942,
+    "translate_zh2en": 999
+  },
+  "avg_output_len": 462
+}
