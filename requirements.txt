@@ -1,0 +1,15 @@
+# MiniCPM5 LoRA / QLoRA fine-tuning (TRL + PEFT)
+torch>=2.11
+transformers>=5.6,<6
+trl>=0.21
+peft>=0.13
+accelerate
+bitsandbytes
+
+# Dataset downloading and preprocessing
+datasets
+huggingface-hub
+pandas
+
+# Training logs
+tensorboard
