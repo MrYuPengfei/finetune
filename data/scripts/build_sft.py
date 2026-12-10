@@ -19,7 +19,8 @@ from pathlib import Path
 from collections import Counter
 import pandas as pd
 
-ROOT = Path(r"D:\VMwareShareFolder\ccnu\git\MiniCPM5\data")
+# 以脚本位置定位 data/ 目录，避免硬编码绝对路径（本仓库与 MiniCPM5 仓库目录不同）
+ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "raw"
 OUT = ROOT / "sft"
 OUT.mkdir(parents=True, exist_ok=True)

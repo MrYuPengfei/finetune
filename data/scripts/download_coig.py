@@ -6,7 +6,8 @@ from pathlib import Path
 os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
 from datasets import load_dataset
 
-ROOT = Path(r"D:\VMwareShareFolder\ccnu\git\MiniCPM5\data\raw\zh\coig_cqia")
+# 以脚本位置定位 data/raw/zh/coig_cqia/，避免硬编码绝对路径
+ROOT = Path(__file__).resolve().parents[1] / "raw" / "zh" / "coig_cqia"
 ROOT.mkdir(parents=True, exist_ok=True)
 
 # 对教育场景最有价值的 subset

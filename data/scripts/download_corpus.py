@@ -16,7 +16,8 @@ os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 from huggingface_hub import snapshot_download, list_repo_files
 from huggingface_hub.utils import HfHubHTTPError
 
-ROOT = Path(r"D:\VMwareShareFolder\ccnu\git\MiniCPM5\data\raw")
+# 以脚本位置定位 data/raw/，避免硬编码绝对路径
+ROOT = Path(__file__).resolve().parents[1] / "raw"
 ROOT.mkdir(parents=True, exist_ok=True)
 
 # (id, repo_type, local_subdir, allow_patterns)

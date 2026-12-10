@@ -127,8 +127,33 @@ desktop.ini
 !.trae/documents/*
 ref-git/*
 .idea/
-data/
-experiments/
-!experiments/scripts/*.py
-!data/scripts/*.py
 
+# ------------------------------------------------------------
+# 11. 本地基座模型（可重新下载，约 4.6 GB）
+#     只版本化来源核验记录，供训练 / 评测脚本校验权重出处。
+#     注意：必须写成 data/model/* 而非 data/model/，
+#     否则下面的 ! 例外规则无法生效（Git 不会进入被忽略的目录）。
+# ------------------------------------------------------------
+data/model/*
+!data/model/MiniCPM5-1B/
+data/model/MiniCPM5-1B/*
+!data/model/MiniCPM5-1B/origin_verification.json
+
+# ------------------------------------------------------------
+# 12. 实验产物（权重与逐题预测可达数 GB）
+#     版本化：scripts/*.py、configs/*.json、README.md、
+#             <Method>/summary/<run-id>/*.json
+#     忽略：  checkpoint / tuning / merged / gguf / log / test 下的全部产物
+# ------------------------------------------------------------
+experiments/**/checkpoint/
+experiments/**/tuning/
+experiments/**/merged/
+experiments/**/gguf/
+experiments/**/log/
+experiments/**/test/
+experiments/**/__pycache__/
+experiments/**/*.log
+experiments/**/*.jsonl
+experiments/**/*.json
+
+*.pdf

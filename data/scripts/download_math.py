@@ -6,7 +6,8 @@ from pathlib import Path
 os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
 from datasets import load_dataset
 
-ROOT = Path(r"D:\VMwareShareFolder\ccnu\git\MiniCPM5\data\raw\math\MATH_competition")
+# 以脚本位置定位 data/raw/math/MATH_competition/，避免硬编码绝对路径
+ROOT = Path(__file__).resolve().parents[1] / "raw" / "math" / "MATH_competition"
 ROOT.mkdir(parents=True, exist_ok=True)
 
 SUBSETS = ["algebra", "counting_and_probability", "geometry",

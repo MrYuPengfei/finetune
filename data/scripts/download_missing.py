@@ -11,7 +11,8 @@ os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 
 from datasets import load_dataset
 
-ROOT = Path(r"D:\VMwareShareFolder\ccnu\git\MiniCPM5\data\raw")
+# 以脚本位置定位 data/raw/，避免硬编码绝对路径
+ROOT = Path(__file__).resolve().parents[1] / "raw"
 ROOT.mkdir(parents=True, exist_ok=True)
 
 TASKS = [

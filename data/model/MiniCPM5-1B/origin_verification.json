@@ -1,0 +1,14 @@
+{
+  "model_id": "openbmb/MiniCPM5-1B",
+  "huggingface_revision": "ac83f813ba7da263c51a9f3ec37c2072597e54af",
+  "download_source": "OpenBMB/MiniCPM5-1B (ModelScope)",
+  "download_revision": "37a6219c41acaf0c4ba9d0e2e39bb29f82f2d6a4",
+  "weights_file": "model-00000-of-00001.safetensors",
+  "weights_size_bytes": 2161290912,
+  "weights_sha256": "7ab8fd86563125929be78aeec8cb3969c7ed2ead3be1ab9d3ec0a9fa69c8660d",
+  "official_huggingface_lfs_sha256": "7ab8fd86563125929be78aeec8cb3969c7ed2ead3be1ab9d3ec0a9fa69c8660d",
+  "tensor_count": 219,
+  "dtype": "BF16",
+  "original_unquantized": true,
+  "gguf_converted": false
+}
