@@ -1,5 +1,7 @@
 # LoRA：低秩参数高效微调方法研究
 
+> **总览报告**：[PEFT 研究综述：从结构插件到表示编辑](peft.research.by-AI.md)。本文聚焦 LoRA / QLoRA 主线，综述报告补充 Adapter、Prompt/Prefix、表示编辑等路线及其与 LoRA 的边界。
+
 > **版本**：v1.0　**更新日期**：2026-12-10
 > **范围**：LoRA、QLoRA、主要变体、训练调参与部署
 > **配套阅读**：[微调总览与全参数基线](finetune.method.md) · [瓶颈 Adapter](adapter.method.md)

@@ -168,6 +168,7 @@ python experiments/task_1/scripts/verify_gguf_llamacpp.py --run-id math-lora-bf1
 
 ### 方法调研
 
+- [PEFT 研究综述：从结构插件到表示编辑](doc/research-by-ai/peft.research.by-AI.md)
 - [微调总览与全参数微调](doc/research-by-ai/finetune.method.md)
 - [LoRA / QLoRA](doc/research-by-ai/lora.method.md)
 - [瓶颈 Adapter](doc/research-by-ai/adapter.method.md)
@@ -186,6 +187,7 @@ python experiments/task_1/scripts/verify_gguf_llamacpp.py --run-id math-lora-bf1
 ### 实验目录说明
 
 - [experiments/task_1/README.md](experiments/task_1/README.md)
+- [PEFT 四类效率统一报告](doc/experiments/task_1_peft_efficiency.md)
 
 ## 7. 使用注意
 
@@ -194,3 +196,4 @@ python experiments/task_1/scripts/verify_gguf_llamacpp.py --run-id math-lora-bf1
 3. `evaluate_gsm8k.py` 的答案抽取面向 GSM8K 最终数值答案，不评价推理链每一步。
 4. 第三方 AdapterHub / `adapters` 路线因 Transformers 5.x 不兼容和 KV cache 生成退化已取消，相关旧产物不参与结论。
 5. bitsandbytes 在本机 CUDA 13.4 环境下会回退加载 CUDA 13.2 内核；训练和评测已验证成功，但属于环境风险。
+6. 方法比较应区分参数效率、训练效率、推理效率与数据效率；统一口径和限制见 [PEFT 四类效率统一报告](doc/experiments/task_1_peft_efficiency.md)。

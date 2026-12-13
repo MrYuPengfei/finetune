@@ -1,5 +1,7 @@
 # Adapter Tuning：瓶颈适配器方法研究
 
+> **总览报告**：[PEFT 研究综述：从结构插件到表示编辑](peft.research.by-AI.md)。本文聚焦 Houlsby/Pfeiffer 瓶颈 Adapter，综述报告补充 LoRA、Prompt/Prefix、表示编辑等路线及工程选型边界。
+
 > **版本**：v1.0　**更新日期**：2026-12-10
 > **范围**：Houlsby/Pfeiffer 瓶颈 Adapter、结构变体、组合、多任务与工程实践
 > **配套阅读**：[微调总览与全参数基线](finetune.method.md) · [LoRA](lora.method.md)

@@ -157,3 +157,4 @@ experiments/**/*.jsonl
 experiments/**/*.json
 
 *.pdf
+!doc/*.bib

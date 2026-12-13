@@ -19,6 +19,7 @@ experiments/task_1/
 │   ├── bottleneck_adapter.py     # PyTorch/Transformers 原生 Adapter 实现
 │   ├── train_qlora.py            # bitsandbytes 4-bit QLoRA 训练入口
 │   ├── evaluate_gsm8k.py         # base / FFT / LoRA / QLoRA / merged / adapter 统一 GSM8K 评测
+│   ├── report_peft_efficiency.py # 只读汇总四类 PEFT 效率，生成统一报告
 │   ├── merge_lora.py             # LoRA adapter 合并为独立全权重模型
 │   ├── convert_to_gguf.py        # 合并模型 → 未量化（F16/F32）GGUF
 │   ├── verify_gguf_llamacpp.py   # 用 llama.cpp 加载 GGUF 并与 transformers 对照
@@ -123,6 +124,12 @@ python experiments/task_1/scripts/evaluate_gsm8k.py --run-id <eval-run-id> --met
 - 当同一 `<run-id>` 下同时存在 base 与任一微调预测时，额外生成 `comparison.json`（按 `sample_id` 配对，校验题干一致）；
 - `fft` 与 `merged` 评测会抽检若干张量与基座逐张量比较，证明权重确实发生变化；`lora` / `qlora` 评测会校验 `peft_type`、秩、张量有限性与非零值（QLoRA 额外记录 4-bit NF4、double quant、BF16 compute 重载信息）；`adapter` 评测会校验原生 `bottleneck-adapter-pytorch-v1` 配置、241 个张量的有限性、上投影非零，并真实注入模块后检查参数统计与 KV cache 生成。
 
+跨方法汇总请运行 `scripts/report_peft_efficiency.py`。它只读既有 `summary/*.json`，按参数效率、训练效率、数据效率、推理效率四类口径生成 [PEFT 四类效率统一报告](../../doc/experiments/task_1_peft_efficiency.md)，不重新训练、不重新评测、不修改任何 run 产物。
+
+```powershell
+python experiments/task_1/scripts/report_peft_efficiency.py
+```
+
 ## 5. LoRA 合并与 GGUF 打包
 
 脚本默认**只写入新目录**、拒绝覆盖已有产物，因此不会改动任何训练结果（`convert_to_gguf.py` 需显式 `--force` 才会覆盖）。
@@ -164,3 +171,4 @@ python experiments/task_1/scripts/verify_gguf_llamacpp.py --run-id math-lora-bf1
 - 瓶颈 Adapter GGUF 导出：[doc/experiments/task_1_adapter_gguf.md](../../doc/experiments/task_1_adapter_gguf.md)
 - LoRA 合并与 GGUF：[doc/experiments/task_1_lora_merge_gguf.md](../../doc/experiments/task_1_lora_merge_gguf.md)
 - Prompt Tuning：[doc/experiments/task_1_prompt_math.md](../../doc/experiments/task_1_prompt_math.md)
+- PEFT 四类效率统一报告：[doc/experiments/task_1_peft_efficiency.md](../../doc/experiments/task_1_peft_efficiency.md)
