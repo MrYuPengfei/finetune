@@ -13,10 +13,12 @@
 | 原始基座 | 39.00% | — | 82.00% 回答在 512 token 处截断 |
 | FFT | 54.00% | +15.00 pp | 显存与单任务存储成本最高 |
 | LoRA | 55.00% | +16.00 pp | BF16 LoRA，推荐默认基线 |
-| 原生瓶颈 Adapter | 56.50% | +17.50 pp | 与 LoRA 的 3 题差异不足以宣称稳定领先 |
-| QLoRA | 48.50% | +9.50 pp | 显存更低，但在本题集弱于 BF16 方法 |
+| 原生瓶颈 Adapter | 56.50%* | +17.50 pp* | 评测元数据指向已不存在的另一权重路径，不能直接归因于现存训练 Run |
+| QLoRA | 48.00% | +9.00 pp | 分页优化器重训版；显存更低，但在本题集弱于 BF16 方法 |
 
-这些 pilot 使用同一份 2,048 条训练子集、256 条验证集、`max_length=384`、1 epoch、有效 batch 8、Adafactor、BF16（QLoRA 为 4-bit 基座 + BF16 compute）和 seed 42。绝对数值只对应前 200 题子集。
+\* Adapter 的 56.50% 与相对基座增量来自 `math-adapter-houlsby-eval-v1` 的既有评测报告；该报告引用的 `11da7673…` 权重目录已不存在，与现存训练 Run 的 `5f5ae934…` 权重不同。此处保留历史记录，不把它作为现存 Adapter 的已验证成绩，详见 [Adapter 实验文档](doc/experiments/task_1_adapter_math.md) 第 7.1 节。
+
+这些 pilot 使用同一份 2,048 条训练子集、256 条验证集、`max_length=384`、1 epoch、有效 batch 8 和 seed 42；FFT / LoRA / Adapter 使用 Adafactor，QLoRA 使用 `paged_adamw_8bit` 分页优化器，BF16（QLoRA 为 4-bit 基座 + BF16 compute）。绝对数值只对应前 200 题子集。
 
 ### 1.2 全量 LoRA
 
@@ -26,7 +28,7 @@
 
 - pilot LoRA adapter 已合并为独立全权重模型，并导出未量化 F16 GGUF；已用 llama.cpp 实际加载和对照生成。
 - 瓶颈 Adapter 的 GGUF 仅包含主干与训练后 RMSNorm，不包含 192 个 Adapter 投影张量，不等价于 56.50% 的 Adapter 结果。
-- QLoRA 未合并、未导出 GGUF；部署时需同时保留 4-bit 基座和 LoRA adapter。
+- 旧 QLoRA adapter 已合并到原始 BF16 基座并导出 F16 GGUF；该 GGUF 不含 NF4 基座，且不是新分页优化器 run 的部署产物。新 QLoRA 评测时仍需同时保留 4-bit 基座和对应 adapter。
 
 ## 2. 目录结构
 
@@ -47,23 +49,23 @@
 │   ├── README.md
 │   ├── configs/                  # FFT / LoRA / Adapter / QLoRA 配置
 │   ├── scripts/                  # 训练、评测、合并、GGUF 与验证脚本
-│   ├── FFT/ LoRA/ Adapter/ QLoRA/
+│   ├── FFT/ LoRA/ Adapter/ QLoRA/ Prompt_Tuning/
 │   └── Evaluation/               # 评测汇总与逐题预测
 ├── doc/
 │   ├── experiments/              # 各实验与 GGUF 文档
 │   ├── research-by-ai/           # 微调方法调研
+│   ├── note/                     # 调研笔记
 │   └── ref-pdf/                  # 论文 PDF
-├── note/                         # 调研笔记
 ├── charts/                       # 图表资源
 ├── draft/                        # 草稿
 └── ref-git/                      # Git submodules（参考代码）
 ```
 
-仓库只入库脚本、配置、文档与小体积指标 JSON；模型权重、adapter、checkpoint、日志、逐题预测和 GGUF 文件由 `.gitignore` 排除。详见 [experiments/task_1/README.md](experiments/task_1/README.md) 第 2 节。
+默认入库脚本与文档；`configs/*.json`、实验 summary JSON、模型权重、adapter、checkpoint、日志、逐题预测和 GGUF 均由 `.gitignore` 排除（实验 JSON 匹配 `experiments/**/*.json`）。配置与 summary 报告仍保存在本地，可供复现和文档核验，但当前未进入 Git 跟踪。详见 [experiments/task_1/README.md](experiments/task_1/README.md) 第 2 节。
 
 ## 3. 数据
 
-已构建三套 ChatML 格式 SFT 数据：
+已构建三套 `messages` 格式 SFT JSONL（训练时按 MiniCPM ChatML 模板渲染）：
 
 | 数据集 | 训练集 | 验证集 | 主要用途 |
 |---|---:|---:|---|
@@ -116,7 +118,7 @@ git submodule update --init --recursive
 
 ## 5. 快速复现
 
-以下命令从项目根目录运行。脚本默认拒绝写入非空 run 目录；重跑请使用新 run id，不要删除或覆盖历史产物。
+以下命令从项目根目录运行。统一训练入口默认拒绝写入非空 run 目录；早期训练脚本并不全部采用这一保护，统一评测也允许通过 `--overwrite` 显式覆盖同 label 预测。重跑请使用新 run id，不要删除或覆盖历史产物。
 
 ### 5.1 受控 pilot 训练
 
@@ -132,7 +134,9 @@ python experiments/task_1/scripts/train_adapter_sft.py --config experiments/task
 
 # QLoRA（使用含 bitsandbytes 的环境）
 D:/VMwareShareFolder/venv-pytorch/Scripts/python.exe -u experiments/task_1/scripts/train_qlora.py `
-  --config experiments/task_1/configs/qlora_math_pilot.json
+  --config experiments/task_1/configs/qlora_math_pilot.json `
+  --override run_id=math-qlora-paged-v1 `
+  --override optimizer=paged_adamw_8bit
 ```
 
 ### 5.2 GSM8K 评测
@@ -172,7 +176,7 @@ python experiments/task_1/scripts/verify_gguf_llamacpp.py --run-id math-lora-bf1
 - [微调总览与全参数微调](doc/research-by-ai/finetune.method.md)
 - [LoRA / QLoRA](doc/research-by-ai/lora.method.md)
 - [瓶颈 Adapter](doc/research-by-ai/adapter.method.md)
-- [LoRA 类参数高效微调调研笔记](note/LoRA类参数高效微调方案调研.md)
+- [LoRA 类参数高效微调调研笔记](doc/note/LoRA类参数高效微调方案调研.md)
 
 ### 实验记录
 

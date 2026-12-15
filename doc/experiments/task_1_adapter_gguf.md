@@ -11,7 +11,7 @@
 - 训练后的 RMSNorm 权重保留在主干中；
 - 192 个瓶颈 Adapter 投影张量被省略；
 - GGUF/llama.cpp 的标准 `llama` 计算图没有非线性 forward hook，也没有 `adapter_attn` / `adapter_mlp` 算子；
-- 因此该 GGUF 不应被当作 GSM8K 56.50% 结果的等效部署产物。
+- 因此该 GGUF 不应被当作 GSM8K 56.50% 历史评测结果的等效部署产物；该历史评测引用的 `11da7673…` 权重也与当前 `5f5ae934…` 训练权重不同，谱系限制见 [Adapter 实验文档](task_1_adapter_math.md) 第 7.1 节。
 
 完整 Adapter 仍需通过 [bottleneck_adapter.py](../../experiments/task_1/scripts/bottleneck_adapter.py) 在 Transformers 中加载。若线上必须使用标准 GGUF，应改用可合并的 LoRA 路线，或为 llama.cpp 实现并验证自定义 Adapter 算子。
 
@@ -92,7 +92,7 @@ GGUF 参数：
 - 130,560 个 token、129,794 条 merge 全部写入
 - 6 组 tokenizer 样本与 Transformers 分词完全一致
 
-最大误差来自 F32 源张量写入 F16 再解量化的浮点表示差异，量级远小于 BF16 精度，无结构性错误。
+源主干权重为 BF16；该最大误差来自极小 BF16 数值写入 F16 次正规区间或下溢，再由 GGUF reader 解量化后的表示差异。最大绝对误差远小于 BF16 在常用量级上的分辨率，但仅由回读误差不能推出“无结构性错误”；结构与实际加载还需结合张量映射和 llama.cpp 实测判断。
 
 ## 6. llama.cpp 实测
 

@@ -11,7 +11,7 @@
 
 ## 2. 产物与脚本
 
-| 步骤 | 脚本 | 输出（不入库） | 报告（入库） |
+| 步骤 | 脚本 | 输出（不入库） | 本地报告（默认忽略） |
 |---|---|---|---|
 | 合并 | [merge_lora.py](../../experiments/task_1/scripts/merge_lora.py) | `experiments/task_1/LoRA/merged/math-lora-bf16-pilot-v1/` | [merge_report.json](../../experiments/task_1/LoRA/summary/math-lora-bf16-pilot-v1/merge_report.json) |
 | GGUF | [convert_to_gguf.py](../../experiments/task_1/scripts/convert_to_gguf.py) | `experiments/task_1/LoRA/gguf/math-lora-bf16-pilot-v1/math-lora-bf16-pilot-v1-F16.gguf` | [gguf_report.json](../../experiments/task_1/LoRA/summary/math-lora-bf16-pilot-v1/gguf_report.json) |
@@ -85,10 +85,10 @@
 | 两者都错误 | 83 |
 
 - 净差 1 题（111 vs 110），13 个不一致样本中 7 : 6，无法区分优劣。
-- 200 题中有 **93 条回答文本不同、107 条完全相同**。差异主要来自 BF16 合并舍入导致的逐 token 采样微扰（例如句末标点、空格差异），而非系统性质量变化。
+- 200 题中有 **93 条回答文本不同、107 条完全相同**。评测使用贪心解码，不涉及随机逐 token 采样；BF16 合并舍入产生的数值扰动会改变后续 token 的 logit 排序，从而使贪心路径分叉。93 条差异包含句末标点、空格等文本变化，不能仅据此判断质量变化方向。
 - 相对基座的配对变化：基座错→合并后对 46 题，基座对→合并后错 13 题，净增 33 题（+16.50 pp）。
 
-因此，合并是**推理等价**的工程优化：准确率与未合并路径在统计上不可区分，吞吐提升约 2.2 倍，代价是必须保存一份 2.17 GB 的完整权重。
+因此，本次实测支持“合并消除了 adapter 的额外推理开销，且未观察到稳定的准确率差异”，但不证明两条路径**严格推理等价**：93/200 条原始回答不同，准确率仅相差 1 题，精确 McNemar 双侧检验 \(p=1.0\)。合并后每题耗时约为未合并路径的 1/2.2，代价是必须保存一份 2.17 GB 的完整权重。
 
 ## 5. GGUF 打包
 
@@ -190,7 +190,7 @@ BF16 → F16 在 F16 的正常范围内是**无损**的（BF16 的 7 位尾数�
 | 贪心生成对照（`1+1=?`） | 文本完全一致（`2`） |
 | 贪心生成对照（GSM8K 题） | 前 **82** 个 token 一致，其后分叉；llama.cpp 94 token、transformers 96 token，**两者最终答案同为 \(\boxed{72}\)**，差异仅在答案行前的空行 |
 
-生成速度（CPU，8 线程）：GSM8K 样题 2.94 秒 / 94 token ≈ 32 token/s；同题 transformers（RTX 4060，BF16）1.70 秒。
+该样题的实测耗时：llama.cpp（CPU，8 线程）3.292 秒 / 94 token，约 28.6 token/s；同题 transformers（RTX 4060，BF16）1.936 秒 / 96 token。这是单样题记录，不是稳定吞吐基准。
 
 ### 5.7 局限（必须说明）
 
@@ -261,4 +261,4 @@ python experiments/task_1/scripts/verify_gguf_llamacpp.py --run-id math-lora-bf1
 
 - [task_1_lora_math.md](task_1_lora_math.md) 与 [task_1_fft_math.md](task_1_fft_math.md) 的全部结论不受影响：adapter、基座与 FFT 权重均未改动。
 - `merged` 是 [evaluate_gsm8k.py](../../experiments/task_1/scripts/evaluate_gsm8k.py) 新增的评测标签，走与 `fft` 相同的全权重加载路径，只是标签不同；既有 `base` / `fft` / `lora` 预测与指标文件未被修改，`comparison.json` 在新增 `merged` 后重新生成，保留了原有的三路配对结果。
-- 目录与 Git 边界见 [experiments/task_1/README.md](../../experiments/task_1/README.md)：`merged/` 与 `gguf/` 目录整体被忽略，仅 `summary/**/*.json` 入库。
+- 目录与 Git 边界见 [experiments/task_1/README.md](../../experiments/task_1/README.md)：`merged/` 与 `gguf/` 目录整体被忽略；`experiments/**/*.json` 也使 `summary/**/*.json` 默认不入库，这些报告仅保存在本地。

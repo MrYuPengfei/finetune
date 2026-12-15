@@ -86,7 +86,7 @@
 
 ## 6. 训练结果
 
-训练成功完成 3,936 个 optimizer steps，`train_runtime=33,834.7s`（约 9.40 小时）。
+训练成功完成 3,936 个 optimizer steps，`train_runtime=33,834.2581s`（约 9.40 小时）。
 
 | Epoch | Step | Eval loss | Eval mean token accuracy |
 |---:|---:|---:|---:|
@@ -165,7 +165,7 @@
 4. 本次仅报告单次固定种子实验，不包含多种子方差或统计显著性检验。
 5. LoRA 显著改善格式遵循、输出长度和最终答案准确率，但仍有 116 道原本正确的题目在微调后答错。
 
-综合而言，在本次固定数据、训练配置和解码预算下，LoRA 将 GSM8K 准确率从 43.59% 提升至 56.71%，并大幅降低了截断与解析失败，达到数学解题专家微调的阶段性目标。
+综合而言，在本次固定数据、训练配置和解码预算下，LoRA 将 GSM8K 准确率从 43.59% 提升至 56.71%，并大幅降低了截断与解析失败；这是该数据集上的阶段性微调结果，不代表通用数学能力或其他任务上的表现。
 
 ## 9. 复现命令
 
@@ -206,7 +206,7 @@ python experiments/task_1/scripts/evaluate_math.py --adapter experiments/task_1/
 | 最大长度 | 2,048 token | 384 token |
 | Optimizer steps | 3,936 | 256 |
 | 可训练参数 | 22,413,312（2.0319%） | 11,206,656（1.0264%） |
-| 训练耗时 | 33,834.7 s | 505.59 s |
+| 训练耗时 | 33,834.2581 s | 505.59 s |
 | 训练峰值显存 | 4,770,638,336 B（4.44 GiB） | 2,631,655,424 B（2.45 GiB） |
 | Adapter 大小 | 89,697,856 B | 22,458,008 B |
 | 模型选择 | 每 epoch 验证，取最低 eval loss | 无 checkpoint 选择，直接使用末步 |
@@ -274,4 +274,4 @@ python experiments/task_1/scripts/evaluate_gsm8k.py --run-id math-pilot-eval-v1 
 
 ### 10.6 后续：合并与 GGUF 打包
 
-该 adapter 已进一步合并为独立全权重模型，并打包为未量化（F16）GGUF；合并后推理速度相对未合并 adapter 提升约 2.2 倍，准确率无统计差异。该 GGUF 已用 llama.cpp（`llama-cpp-python 0.3.38`）实测加载、分词与贪心生成，分词与 added token 完全一致，贪心生成与 transformers 在前 82 个 token 一致、最终答案相同。完整记录见 [task_1_lora_merge_gguf.md](task_1_lora_merge_gguf.md)。
+该 adapter 已进一步合并为独立全权重模型，并打包为未量化（F16）GGUF；该次 200 题评测中，合并后每题耗时约为未合并 adapter 的 1/2.2；两者有 13 题正误不同、93 条回答文本不同，准确率的精确 McNemar 检验未显示差异。该 GGUF 已用 llama.cpp（`llama-cpp-python 0.3.38`）实测加载、分词与贪心生成，分词与 added token 完全一致，贪心生成与 transformers 在前 82 个 token 一致、最终答案相同。完整记录见 [task_1_lora_merge_gguf.md](task_1_lora_merge_gguf.md)。

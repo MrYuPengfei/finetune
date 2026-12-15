@@ -21,6 +21,7 @@
 - 目录与 Git 边界说明：[experiments/task_1/README.md](../../experiments/task_1/README.md)
 - 训练指标：[FFT/summary/math-fft-bf16-pilot-v1](../../experiments/task_1/FFT/summary/math-fft-bf16-pilot-v1)
 - 全参数权重（不入库）：`experiments/task_1/FFT/tuning/math-fft-bf16-pilot-v1`
+- 未量化 GGUF（不入库）：`experiments/task_1/FFT/gguf/math-fft-bf16-pilot-v1/math-fft-bf16-pilot-v1-F16.gguf`，打包与验证见 [task_1_qlora_fft_gguf.md](task_1_qlora_fft_gguf.md)
 - 评测指标：[Evaluation/summary/math-pilot-eval-v1](../../experiments/task_1/Evaluation/summary/math-pilot-eval-v1)
 - 逐题预测（不入库）：`experiments/task_1/Evaluation/test/math-pilot-eval-v1`
 

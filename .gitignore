@@ -11,8 +11,6 @@
 #    （Git 不会进入已被忽略的目录内部查找例外）。
 # ------------------------------------------------------------
 data/raw/*
-!data/raw/lang/
-data/raw/lang/*
 # 项目自撰：记录 Flores / EFLST 为何不可获取（注释必须独占一行，行尾注释会破坏模式）
 !data/raw/lang/UNAVAILABLE.md
 
@@ -158,3 +156,4 @@ experiments/**/*.json
 
 *.pdf
 !doc/*.bib
+!*.md

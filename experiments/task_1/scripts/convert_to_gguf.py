@@ -4,7 +4,8 @@
 Only F16 and F32 outputs are produced: no quantization is applied. The script
 writes llama.cpp's tensor names, applies llama.cpp's RoPE permutation to the
 query/key projections, and embeds the tokenizer as GGUF metadata. The result is
-verified by reading it back with transformers' GGUF reader.
+verified by reading it back with transformers' GGUF reader. A source model
+dequantized from GGUF is refused unless --allow-gguf-derived is passed.
 """
 
 import argparse
@@ -59,6 +60,11 @@ def parse_args():
     parser.add_argument("--outtype", choices=["f16", "f32"], default="f16")
     parser.add_argument("--tokenizer-pre", default="llama3")
     parser.add_argument("--skip-verify", action="store_true")
+    parser.add_argument(
+        "--allow-gguf-derived",
+        action="store_true",
+        help="Allow a source model that was dequantized from GGUF (the quantization error is irreversible)",
+    )
     parser.add_argument(
         "--force",
         action="store_true",
@@ -267,8 +273,14 @@ def main():
         args.summary
         or f"experiments/task_1/LoRA/summary/{args.run_id}/gguf_report.json"
     )
-    if (model_dir / "gguf_conversion.json").exists():
-        raise ValueError("Refusing to convert a GGUF-derived model")
+    gguf_derived_source = None
+    gguf_conversion_path = model_dir / "gguf_conversion.json"
+    if gguf_conversion_path.exists():
+        if not args.allow_gguf_derived:
+            raise ValueError(
+                "Refusing to convert a GGUF-derived model; pass --allow-gguf-derived explicitly"
+            )
+        gguf_derived_source = json.loads(gguf_conversion_path.read_text(encoding="utf-8"))
     if not (model_dir / "config.json").exists():
         raise FileNotFoundError(f"Incomplete model directory: {model_dir}")
     if output_path.exists() and not args.force:
@@ -451,6 +463,7 @@ def main():
         "finished_at": utc_now(),
         "runtime_seconds": elapsed,
         "source_model": project_relative(model_dir),
+        "gguf_derived_source": gguf_derived_source,
         "output": {
             "path": project_relative(output_path),
             "size_bytes": output_path.stat().st_size,
@@ -504,8 +517,16 @@ def main():
         "notes": [
             "No quantization is applied: weights are stored as F16 (or F32 with --outtype f32).",
             "Query and key projections carry llama.cpp's RoPE permutation, mirrored by transformers' GGUF reader.",
-            "llama.cpp itself is not installed in this environment, so the file is validated through transformers' GGUF reader only.",
-        ],
+            "Runtime validation with llama.cpp is a separate step handled by verify_gguf_llamacpp.py.",
+        ]
+        + (
+            [
+                "The source model was dequantized from GGUF; the original quantization error "
+                "is irreversible and this output does not restore the original quantized GGUF."
+            ]
+            if gguf_derived_source
+            else []
+        ),
     }
     write_json(summary_path, report)
     logging.info("Report written to %s", project_relative(summary_path))
