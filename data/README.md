@@ -88,7 +88,7 @@ data/
 ### 详细文档
 
 - 通用版：见下方说明
-- 数学专精版：**`data/sft_math/README_MATH.md`**
+- 数学专精版：**`data/sft_math/README_MATH.md`**（另含 4096 token 续训筛选子集 `long_4096/`）
 - 中文作文批改版：**`data/sft_zh_write/README_ZH_WRITE.md`**
 
 ### 划分方式与限制

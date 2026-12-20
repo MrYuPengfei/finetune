@@ -58,7 +58,7 @@ DPO 本身通过偏好数据优化策略模型，并不是低秩适配方法；�
 | 激活缩放 | IA3 | 学习得到的缩放向量 | 适配器极小，计算改动少 | 复杂行为塑形的表达能力通常不如权重更新路线 |
 | 量化与 PEFT 组合 | QLoRA、LoftQ 等 | 量化冻结权重上的适配器 | 显著降低基础权重显存 | 增加量化配置及训练/部署一致性要求 |
 
-上述分类与 PEFT 官方文档的 Prompt-based、Layer Tuning、Adapter Methods 分组基本对应；LoRA 只是适配器方法中最常见的一类低秩实现。[cite:18](#source-18)
+上述分类与 Hugging Face PEFT 官方的 Prompt-based、Layer Tuning、Adapter Methods 分组大体对应；但需注意综述 taxonomy 中 LoRA 属“重参数化”而非“加性/适配器”，加性路线的代表是 Adapter（Houlsby 瓶颈模块），二者是并列路线。[cite:18](#source-18)
 
 ## 3. LoRA 的核心机制与工程价值
 

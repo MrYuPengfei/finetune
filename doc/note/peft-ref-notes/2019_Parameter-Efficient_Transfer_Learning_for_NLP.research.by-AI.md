@@ -21,4 +21,4 @@ BERT 上覆盖 26 个文本分类任务与 SQuAD：GLUE 上 3.6% 新增参数达
 adapter 串在主干里，推理时多出额外层，吞吐低于无适配的基座；adapter 之间彼此独立，跨任务知识不共享。
 
 ## 在 PEFT 脉络中的位置
-奠定了“冻结主干 + 注入小模块”的结构式路线，直接催生 AdapterFusion、Compacter、UniPELT 等变体；其后 LoRA 用重参数化把推理开销降为零，成为这一路线的工程最优解。
+奠定了“冻结主干 + 注入小模块”的加性/结构式路线，直接催生 AdapterFusion、Compacter、UniPELT 等变体；其后 LoRA 走的是另一条“重参数化”路线，以可合并特性消除了 Adapter 的推理开销，并成为 PEFT 工程部署的主流基座。

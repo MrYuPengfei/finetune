@@ -275,3 +275,76 @@ python experiments/task_1/scripts/evaluate_gsm8k.py --run-id math-pilot-eval-v1 
 ### 10.6 后续：合并与 GGUF 打包
 
 该 adapter 已进一步合并为独立全权重模型，并打包为未量化（F16）GGUF；该次 200 题评测中，合并后每题耗时约为未合并 adapter 的 1/2.2；两者有 13 题正误不同、93 条回答文本不同，准确率的精确 McNemar 检验未显示差异。该 GGUF 已用 llama.cpp（`llama-cpp-python 0.3.38`）实测加载、分词与贪心生成，分词与 added token 完全一致，贪心生成与 transformers 在前 82 个 token 一致、最终答案相同。完整记录见 [task_1_lora_merge_gguf.md](task_1_lora_merge_gguf.md)。
+
+## 11. 4096 token 续训实验（math-lora-bf16-4096-continued-v1）
+
+### 11.1 目的与边界
+
+第 1–8 节的全量 LoRA 使用 2,048 token 最大长度，并从基座重新训练；本节回答另一个问题：在**不改动既有 run、adapter 和评测产物**的前提下，把监督样本最大长度提高到 4,096 token 并继续训练，验证 loss 与 GSM8K 表现如何变化。
+
+- 续训 Run ID：`math-lora-bf16-4096-continued-v1`
+- 起点：`experiments/task_1/LoRA/checkpoint/math-lora-bf16-v1/checkpoint-3936`，即原训练**最后一步**，不是原实验按验证 loss 选出的 `checkpoint-2624`。
+- 产物：[tuning/math-lora-bf16-4096-continued-v1](../../experiments/task_1/LoRA/tuning/math-lora-bf16-4096-continued-v1)
+- 摘要：[summary/math-lora-bf16-4096-continued-v1](../../experiments/task_1/LoRA/summary/math-lora-bf16-4096-continued-v1)
+- 中间 checkpoint：[checkpoint/math-lora-bf16-4096-continued-v1](../../experiments/task_1/LoRA/checkpoint/math-lora-bf16-4096-continued-v1)
+
+续训没有覆盖 `math-lora-bf16-v1` 的任何权重、配置或评测文件；它是一条独立分支。由于起点是最后一步而非最佳 checkpoint，续训结果不能解释为「从最佳模型继续提升」。
+
+### 11.2 数据与筛选
+
+新增筛选子集 [long_4096/](../../data/sft_math/long_4096/)，原始 `train.jsonl` 与 `valid.jsonl` 保持不变。筛选使用与 `train_lora.py` 相同的 MiniCPM5 训练模板计数，剔除渲染后超过 4,096 token 或 assistant 掩码为空的样本。
+
+| 文件 | 输入行数 | 保留行数 | 超长剔除 | 筛选后最长 token |
+|---|---:|---:|---:|---:|
+| `train.jsonl` | 41,984 | 41,980 | 4 | 3,898 |
+| `valid.jsonl` | 4,665 | 4,665 | 0 | 3,541 |
+
+训练集筛选前 P50=182、P95=485、P99=875、最大 5,085 token；筛选后 P99=873。验证文件未剔除超长样本，但训练脚本仍会移除与训练集共享 Prompt 的 1,239 行，因此实际参与验证 loss 计算的为 3,426 条。独立 GSM8K test 的 1,319 道题在评测模板下最长 262 token，均远低于 4,096；评测生成预算仍为 512 token，不由训练长度筛选改变。
+
+源数据、输出 SHA-256 与逐条超长记录见 [filter_report.json](../../data/sft_math/long_4096/filter_report.json)。训练集输出 SHA-256 为 `b0b5d45e4b71e340a9f215c6619b1754518ec8412cd8ad5eb20db6507ccf0ddd`，验证集为 `25e6d59bd0055c11bf5ed6a456177659d65dd55ad5e89ac2efb4769a1e91930e`。
+
+### 11.3 显存探测与训练配置
+
+在正式续训前用同一数据集和不同 micro batch / gradient checkpointing 组合做冒烟探测；判据是分配的峰值显存接近 8 GB 卡上约 7.5 GiB 的目标且仍能完成前向与反向。
+
+| 探测 Run ID | Micro batch | Gradient checkpointing | 峰值 allocated | 结论 |
+|---|---:|---|---:|---|
+| `smoke-lora-4096-mb1-v1` | 1 | 开启 | 6.2336 GiB | 成功，显存利用偏低 |
+| `smoke-lora-4096-nockpt-v2` | 1 | 关闭 | 14.0904 GiB | 超出显存预算，否决 |
+| `smoke-lora-4096-mb2-v1` | 2 | 开启 | 6.7680 GiB | 成功 |
+| `smoke-lora-4096-mb3-v1` | 3 | 开启 | 7.1060 GiB | 成功 |
+| `smoke-lora-4096-mb4-v1` | 4 | 开启 | 7.4437 GiB | 成功，选中 |
+
+最终配置保持有效 batch size 32：micro batch 4、gradient accumulation 8、gradient checkpointing 开启。正式训练峰值 allocated 为 8,171,539,968 字节（7.6103 GiB），达到约 7.5 GiB 目标；峰值 reserved 为 21,160,263,680 字节（19.707 GiB）。Windows CUDA 的 reserved 统计包含统一内存记账，不等同于物理显存占用，因此不用于判定是否超出 8 GB 卡。
+
+| 参数 | 值 |
+|---|---|
+| 起点 checkpoint | `checkpoint/math-lora-bf16-v1/checkpoint-3936` |
+| 最大长度 | 4,096 token |
+| Micro batch / gradient accumulation | 4 / 8 |
+| 有效 batch size | 32 |
+| Gradient checkpointing | 开启 |
+| Epochs | 4（续训新数据） |
+| 学习率 / 调度 / warmup | 2e-4 / cosine / 0.03 |
+| LoRA rank / alpha / dropout | 32 / 64 / 0.05 |
+| 精度 / 种子 | BF16 / 42 |
+| Loss | assistant-only SFT |
+
+训练脚本在 resume 模式下关闭 `load_best_model_at_end`，避免续训后的 adapter 被旧 run 的最佳 checkpoint 选择逻辑丢弃。
+
+### 11.4 训练结果
+
+Trainer 从 global step 3,937 恢复，完成到 5,248，共新增 1,312 个 optimizer steps。`train_runtime=17418.4626s`（约 4.84 小时），`train_loss=0.6050621932599602`，`train_samples_per_second=2.41`。
+
+日志中的验证点包含原 run 的 3 个历史条目和续训新增的第 4 个条目：
+
+| Epoch | Step | Eval loss | Eval mean token accuracy | 来源 |
+|---:|---:|---:|---:|---|
+| 1 | 1,312 | 1.020066 | 0.766852 | 原 run |
+| 2 | 2,624 | 1.008796 | 0.770818 | 原 run（最佳） |
+| 3 | 3,936 | 1.029665 | 0.769055 | 原 run（续训起点） |
+| **4** | **5,248** | **1.043525** | **0.767581** | **本次续训** |
+
+续训后的验证 loss 为 1.043525，高于原最佳 1.008796；mean token accuracy 为 0.767581，也低于原最佳的 0.770818。**仅从验证 loss 看，这次从最后一步开始的 4,096 token 续训没有改善模型选择指标。**验证 loss 只用于诊断 checkpoint，最终解题能力仍以 GSM8K test 为准。
+
+最终 adapter 为 89,697,856 字节，共 336 个张量，全部有限且存在非零值；SHA-256 为 `a4979be9c94932b7cc12eea4db0f7cd57cdb3940c8c48990bfdd611b4cb35b03`。完整配置和日志见 [config.json](../../experiments/task_1/LoRA/summary/math-lora-bf16-4096-continued-v1/config.json) 与 [train_metrics.json](../../experiments/task_1/LoRA/summary/math-lora-bf16-4096-continued-v1/train_metrics.json)。

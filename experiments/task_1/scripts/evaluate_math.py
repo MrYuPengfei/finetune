@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import logging
+import os
 import re
 import sys
 from decimal import Decimal, InvalidOperation
@@ -40,6 +41,11 @@ def parse_args():
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--max-samples", type=int, default=None)
     parser.add_argument("--max-new-tokens", type=int, default=512)
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Continue an incomplete predictions file in the same run directory",
+    )
     return parser.parse_args()
 
 
@@ -164,6 +170,55 @@ def load_predictions(path):
         return [json.loads(line) for line in handle if line.strip()]
 
 
+def evaluation_state(args, adapter_path, total_samples, reload_report):
+    return {
+        "run_id": args.run_id,
+        "model": args.model,
+        "adapter": args.adapter,
+        "adapter_sha256": reload_report["adapter_sha256"] if reload_report else None,
+        "test_data": args.test_data,
+        "evaluation_scope": "full" if args.max_samples is None else "subset-first-n",
+        "max_samples": args.max_samples,
+        "max_new_tokens": args.max_new_tokens,
+        "prompt_template_sha256": hashlib.sha256(
+            PROMPT_TEMPLATE.encode("utf-8")
+        ).hexdigest(),
+        "total_samples": total_samples,
+    }
+
+
+def validate_resume_predictions(predictions, rows):
+    if not predictions:
+        raise ValueError("--resume requires an existing non-empty predictions file")
+    if len(predictions) > len(rows):
+        raise ValueError("Existing predictions contain more rows than the evaluation set")
+    required_keys = {
+        "sample_id",
+        "question",
+        "reference_answer",
+        "reference_normalized",
+        "raw_response",
+        "predicted_normalized",
+        "correct",
+        "answer_marker_found",
+        "generated_tokens",
+        "truncated",
+    }
+    for sample_id, prediction in enumerate(predictions):
+        missing = required_keys - set(prediction)
+        if missing:
+            raise ValueError(
+                f"Existing prediction {sample_id} is missing keys: {sorted(missing)}"
+            )
+        if prediction["sample_id"] != sample_id:
+            raise ValueError(
+                f"Existing prediction sample_id {prediction['sample_id']} != {sample_id}"
+            )
+        if prediction["question"] != rows[sample_id].question:
+            raise ValueError(f"Question mismatch in existing prediction {sample_id}")
+    return len(predictions)
+
+
 def write_combined_metrics(output_dir, base_predictions, tuned_predictions, args, label):
     if base_predictions is None or tuned_predictions is None:
         return
@@ -248,6 +303,7 @@ def main():
         frame = frame.iloc[: args.max_samples]
     if frame.empty:
         raise ValueError("No evaluation samples were loaded")
+    rows = list(frame.itertuples(index=False))
 
     reload_report = None
     if adapter_path:
@@ -262,6 +318,32 @@ def main():
             raise ValueError("Unexpected LoRA rank in adapter config")
         if args.method == "prompt" and adapter_config.get("num_virtual_tokens", 0) <= 0:
             raise ValueError("Prompt tuning adapter has no virtual tokens")
+
+    state_path = output_dir / "eval_state.json"
+    expected_state = evaluation_state(args, adapter_path, len(rows), reload_report)
+    if state_path.exists():
+        previous_state = json.loads(state_path.read_text(encoding="utf-8"))
+        if previous_state != expected_state:
+            raise ValueError(
+                "Evaluation arguments or adapter do not match the existing eval_state.json"
+            )
+    elif args.resume:
+        logging.warning("No eval_state.json found; resuming with prediction-level validation only")
+    write_json(state_path, expected_state)
+
+    predictions_path = output_dir / f"{label}_predictions.jsonl"
+    if args.resume:
+        existing_predictions = load_predictions(predictions_path)
+        completed = validate_resume_predictions(existing_predictions, rows)
+        predictions = existing_predictions
+        logging.info("Resuming %s from %d/%d samples", label, completed, len(rows))
+    else:
+        if predictions_path.exists():
+            raise FileExistsError(
+                f"{project_relative(predictions_path)} already exists; pass --resume to continue it"
+            )
+        predictions = []
+        completed = 0
 
     tokenizer = AutoTokenizer.from_pretrained(
         model_path, trust_remote_code=False, use_fast=True, local_files_only=True
@@ -294,62 +376,62 @@ def main():
         )
         write_json(output_dir / "reload_check.json", reload_report)
 
-    predictions = []
-    for sample_id, row in enumerate(frame.itertuples(index=False), start=0):
-        prompt = PROMPT_TEMPLATE.format(question=row.question)
-        messages = [{"role": "user", "content": prompt}]
-        inputs = tokenizer.apply_chat_template(
-            messages,
-            tokenize=True,
-            add_generation_prompt=True,
-            return_dict=True,
-            return_tensors="pt",
-        )
-        inputs = {key: value.to("cuda") for key, value in inputs.items()}
-        input_length = inputs["input_ids"].shape[-1]
-        with torch.inference_mode():
-            output = model.generate(
-                **inputs,
-                max_new_tokens=args.max_new_tokens,
-                do_sample=False,
-                num_beams=1,
-                pad_token_id=tokenizer.pad_token_id,
+    with predictions_path.open("a" if args.resume else "w", encoding="utf-8") as handle:
+        for sample_id in range(completed, len(rows)):
+            row = rows[sample_id]
+            prompt = PROMPT_TEMPLATE.format(question=row.question)
+            messages = [{"role": "user", "content": prompt}]
+            inputs = tokenizer.apply_chat_template(
+                messages,
+                tokenize=True,
+                add_generation_prompt=True,
+                return_dict=True,
+                return_tensors="pt",
             )
-        generated_ids = output[0][input_length:]
-        response = tokenizer.decode(generated_ids, skip_special_tokens=True)
-        reference_candidate, reference_normalized, _ = extract_answer(
-            row.answer, allow_last_number=True
-        )
-        predicted_candidate, predicted_normalized, marker_found = extract_answer(
-            response, allow_last_number=True
-        )
-        ended_with_eos = (
-            len(generated_ids) > 0 and generated_ids[-1].item() in eos_token_ids
-        )
-        truncated = len(generated_ids) >= args.max_new_tokens and not ended_with_eos
-        prediction = {
-            "sample_id": sample_id,
-            "question": row.question,
-            "reference_answer": row.answer,
-            "reference_candidate": reference_candidate,
-            "reference_normalized": decimal_text(reference_normalized),
-            "raw_response": response,
-            "predicted_candidate": predicted_candidate,
-            "predicted_normalized": decimal_text(predicted_normalized),
-            "correct": predicted_normalized is not None
-            and predicted_normalized == reference_normalized,
-            "answer_marker_found": marker_found,
-            "generated_tokens": len(generated_ids),
-            "truncated": truncated,
-        }
-        predictions.append(prediction)
-        if (sample_id + 1) % 25 == 0 or sample_id + 1 == len(frame):
-            logging.info("Evaluated %d/%d samples", sample_id + 1, len(frame))
-
-    predictions_path = output_dir / f"{label}_predictions.jsonl"
-    with predictions_path.open("w", encoding="utf-8") as handle:
-        for prediction in predictions:
+            inputs = {key: value.to("cuda") for key, value in inputs.items()}
+            input_length = inputs["input_ids"].shape[-1]
+            with torch.inference_mode():
+                output = model.generate(
+                    **inputs,
+                    max_new_tokens=args.max_new_tokens,
+                    do_sample=False,
+                    num_beams=1,
+                    pad_token_id=tokenizer.pad_token_id,
+                )
+            generated_ids = output[0][input_length:]
+            response = tokenizer.decode(generated_ids, skip_special_tokens=True)
+            reference_candidate, reference_normalized, _ = extract_answer(
+                row.answer, allow_last_number=True
+            )
+            predicted_candidate, predicted_normalized, marker_found = extract_answer(
+                response, allow_last_number=True
+            )
+            ended_with_eos = (
+                len(generated_ids) > 0 and generated_ids[-1].item() in eos_token_ids
+            )
+            truncated = len(generated_ids) >= args.max_new_tokens and not ended_with_eos
+            prediction = {
+                "sample_id": sample_id,
+                "question": row.question,
+                "reference_answer": row.answer,
+                "reference_candidate": reference_candidate,
+                "reference_normalized": decimal_text(reference_normalized),
+                "raw_response": response,
+                "predicted_candidate": predicted_candidate,
+                "predicted_normalized": decimal_text(predicted_normalized),
+                "correct": predicted_normalized is not None
+                and predicted_normalized == reference_normalized,
+                "answer_marker_found": marker_found,
+                "generated_tokens": len(generated_ids),
+                "truncated": truncated,
+            }
+            predictions.append(prediction)
             handle.write(json.dumps(prediction, ensure_ascii=False) + "\n")
+            handle.flush()
+            if (sample_id + 1) % 25 == 0 or sample_id + 1 == len(rows):
+                os.fsync(handle.fileno())
+                logging.info("Evaluated %d/%d samples", sample_id + 1, len(rows))
+
     metrics = summarize(predictions)
     metrics.update(
         {

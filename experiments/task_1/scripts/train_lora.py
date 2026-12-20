@@ -63,6 +63,9 @@ def parse_args():
     parser.add_argument("--run-id", default=None)
     parser.add_argument("--resume-from-checkpoint", default=None)
     parser.add_argument("--max-length", type=int, default=2048)
+    parser.add_argument("--micro-batch-size", type=int, default=1)
+    parser.add_argument("--gradient-accumulation-steps", type=int, default=32)
+    parser.add_argument("--no-gradient-checkpointing", action="store_true")
     parser.add_argument("--epochs", type=float, default=3.0)
     parser.add_argument("--smoke", action="store_true")
     return parser.parse_args()
@@ -257,6 +260,8 @@ def run(args, run_id, directories):
         raise RuntimeError("The selected GPU does not support BF16")
     if args.max_length <= 0:
         raise ValueError("--max-length must be positive")
+    if args.micro_batch_size <= 0 or args.gradient_accumulation_steps <= 0:
+        raise ValueError("Batch size and gradient accumulation steps must be positive")
 
     model_path = project_path(args.model)
     train_path = project_path(args.train_data)
@@ -287,9 +292,10 @@ def run(args, run_id, directories):
             "epochs": 1 if args.smoke else args.epochs,
             "max_steps": 1 if args.smoke else -1,
             "learning_rate": 2e-4,
-            "micro_batch_size": 1,
-            "gradient_accumulation_steps": 32,
-            "effective_batch_size": 32,
+            "micro_batch_size": args.micro_batch_size,
+            "gradient_accumulation_steps": args.gradient_accumulation_steps,
+            "effective_batch_size": args.micro_batch_size * args.gradient_accumulation_steps,
+            "gradient_checkpointing": not args.no_gradient_checkpointing,
             "method": args.method,
             "lora": {
                 "r": 32,
@@ -410,9 +416,9 @@ def run(args, run_id, directories):
         run_name=run_id,
         num_train_epochs=1 if args.smoke else args.epochs,
         max_steps=1 if args.smoke else -1,
-        per_device_train_batch_size=1,
+        per_device_train_batch_size=args.micro_batch_size,
         per_device_eval_batch_size=1,
-        gradient_accumulation_steps=32,
+        gradient_accumulation_steps=args.gradient_accumulation_steps,
         learning_rate=2e-4,
         warmup_steps=0.03,
         lr_scheduler_type="cosine",
@@ -422,16 +428,18 @@ def run(args, run_id, directories):
         max_length=args.max_length,
         packing=False,
         assistant_only_loss=True,
-        gradient_checkpointing=True,
+        gradient_checkpointing=not args.no_gradient_checkpointing,
         gradient_checkpointing_kwargs={"use_reentrant": False},
         logging_steps=10 if not args.smoke else 1,
         eval_strategy="no" if args.smoke else "epoch",
         save_strategy="steps" if args.smoke else "epoch",
         save_steps=1,
         save_total_limit=1 if args.smoke else 3,
-        load_best_model_at_end=False if args.smoke else True,
-        metric_for_best_model=None if args.smoke else "eval_loss",
-        greater_is_better=None if args.smoke else False,
+        # A resumed run must keep its own final adapter; loading the old best
+        # checkpoint would silently discard the requested continued training.
+        load_best_model_at_end=not (args.smoke or resume is not None),
+        metric_for_best_model=None if (args.smoke or resume is not None) else "eval_loss",
+        greater_is_better=None if (args.smoke or resume is not None) else False,
         report_to=["tensorboard"],
         dataloader_num_workers=0,
         remove_unused_columns=False,
@@ -463,6 +471,7 @@ def run(args, run_id, directories):
         "total_parameters": total_parameters,
         "trainable_parameter_percent": 100 * trainable_parameters / total_parameters,
         "peak_gpu_memory_bytes": torch.cuda.max_memory_allocated(),
+        "peak_gpu_memory_reserved_bytes": torch.cuda.max_memory_reserved(),
         "adapter_path": project_relative(adapter_path),
         "adapter_sha256": sha256_file(adapter_path),
         "adapter_size_bytes": adapter_path.stat().st_size,

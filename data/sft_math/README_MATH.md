@@ -195,3 +195,25 @@ data/sft_math/
 python data/scripts/build_sft.py        # 通用版
 python data/scripts/build_sft_math.py   # 数学专家版
 ```
+
+## 九、4096 token 续训筛选子集
+
+为 4096 token LoRA 续训新增 `data/sft_math/long_4096/`，不改动原始 `train.jsonl` / `valid.jsonl`。筛选使用与 `train_lora.py` 相同的 MiniCPM5 训练模板计数，保留渲染后不超过 4096 token 且 assistant 掩码非空的样本。
+
+| 文件 | 输入行数 | 保留行数 | 超长剔除 | 保留样本最长 token |
+|---|---:|---:|---:|---:|
+| `train.jsonl` | 41,984 | 41,980 | 4 | 3,898 |
+| `valid.jsonl` | 4,665 | 4,665 | 0 | 3,541 |
+
+筛选前训练集最长 5,085 token，P99 为 875 token；筛选后 P50=182、P95=485、P99=873。验证集筛选前最长 3,541 token。训练脚本仍会在载入时移除与训练集共享 Prompt 的验证样本，因此诊断用验证集实际参与数少于文件行数。
+
+筛选命令：
+
+```powershell
+python data/scripts/filter_sft_by_tokens.py `
+  --train data/sft_math/train.jsonl `
+  --valid data/sft_math/valid.jsonl `
+  --output-dir data/sft_math/long_4096 --max-length 4096
+```
+
+源数据与输出 SHA-256、逐条超长记录见 `data/sft_math/long_4096/filter_report.json`。独立 GSM8K test 的 1,319 道题在评测模板下最长 262 token，均满足 4096 上限；评测生成预算另行记录，不由该筛选步骤改变。

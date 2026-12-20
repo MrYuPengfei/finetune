@@ -1,6 +1,6 @@
 # QLoRA: Efficient Finetuning of Quantized LLMs
 
-**一句话**：把基座压到 4-bit 再挂 LoRA，让 65B 模型在单张 48GB 显卡上完成微调，并保持 16-bit 全量微调的任务性能。
+**一句话**：把基座压到 4-bit 再挂 LoRA，让 65B 模型在单张 48GB 显卡上完成微调，性能接近 16-bit 全量微调。
 
 ## 元信息
 - 作者：Tim Dettmers, Artidoro Pagnoni, Ari Holtzman et al.

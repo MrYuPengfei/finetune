@@ -16,24 +16,28 @@ PEFT 的意义不只是“省显存”，它改变了模型定制的经济结构
 
 ## 02 研究现状
 
-### 2.1 四条技术路线
+### 2.1 综述四类分类与本文研究对象
 
-**（1）Adapter 类：结构插入。** Houlsby 等人在每层 attention 与 FFN 后插入瓶颈模块，冻结 BERT 主干，仅训练 3.6% 参数，GLUE 上距全量微调 0.4 个百分点（Houlsby et al., 2019）。AdapterFusion 把“各自学 adapter”与“学习融合”拆成两阶段，在 16 个 NLU 任务上优于全量微调与多任务学习（Pfeiffer et al., 2021）。Compacter 用 Kronecker 积与超复数乘法把参数压到 0.047%，低资源场景反超全量微调（Karimi Mahabadi et al., 2021）。LLaMA-Adapter 以零初始化门控注意力、约 1.2M 参数完成 7B 模型的指令微调（Zhang et al., 2024）。UniPELT 则用门控把 adapter、prefix、LoRA 组合起来（Mao et al., 2022）。这条路线结构清晰、可解释，但推理时多出串行计算。
+Han 等人的综述按计算流把 PEFT 分为加性（Additive）、选择性（Selective）、重参数化（Reparameterized）和混合（Hybrid）四类。以下保留本文对后续方法的组织，但分类归属以该综述为准：Adapter、软提示与 IA³ 属加性；BitFit 等属选择性；LoRA、AdaLoRA、DoRA、VeRA、LoRA+ 与 Compacter 属重参数化；UniPELT、MAM Adapter、NOAH/AUTOPEFT、LLM-Adapters 属混合。
 
-**（2）LoRA 类：低秩重参数化。** LoRA 假设权重更新具有低秩性，用 ΔW=BA 逼近，训练后合并回原权重，推理零额外开销（Hu et al., 2022）。这使它成为工程主流，并衍生出一条密集的改进链：AdaLoRA 按重要性动态分配秩预算（Zhang et al., 2023）；QLoRA 用 NF4、双重量化与分页优化器把基座压到 4-bit（Dettmers et al., 2023）；DoRA 把权重拆成幅度与方向分别学习（Liu et al., 2024）；LoRA+ 为 A、B 设不同学习率，换来 1–2% 提升与最高约 2 倍加速（Hayou et al., 2024）；VeRA 共享随机矩阵、只学缩放向量，把参数降到 LoRA 的约 1/10（Kopiczko et al., 2024）；PiSSA 用主奇异成分初始化，GSM8K 上 72.86% 对 LoRA 的 67.7%，QPiSSA 86.05% 对 QLoRA 的 81.73%（Meng et al., 2024）；LoFT 把 Adam 一阶/二阶动量也投影到低秩子空间，省掉 α 调参（Tastan et al., 2026）；GateRA 在 LoRA 分支上加 token 级门控（Ou et al., 2026）。
+**（1）加性（Additive）：Adapter 与软提示/激活变换。** Houlsby 等人在每层 attention 与 FFN 后插入瓶颈模块，冻结 BERT 主干，仅训练 3.6% 参数，GLUE 上距全量微调 0.4 个百分点（Houlsby et al., 2019）。AdapterFusion 把“各自学 adapter”与“学习融合”拆成两阶段，在 16 个 NLU 任务上优于全量微调与多任务学习（Pfeiffer et al., 2021）。Compacter 用 Kronecker 积与超复数乘法把参数压到 0.047%，低资源场景反超全量微调（Karimi Mahabadi et al., 2021；综述将其归入重参数化方向）。LLaMA-Adapter 以零初始化门控注意力、约 1.2M 参数完成 7B 模型的指令微调（Zhang et al., 2024）。UniPELT 是混合类方法，用三组门控把 adapter、prefix、LoRA 组合起来（Mao et al., 2022）。串行 adapter 结构清晰、可解释，但会增加推理路径上的计算。
 
-**（3）Prompt / Prefix 类：输入侧软提示。** Prefix-Tuning 在每层 K/V 前拼可训练前缀，0.1% 参数在低资源生成任务上反超全量微调（Li and Liang, 2021）。Prompt Tuning 把软提示简化为输入前的一段向量，T5-11B 上追平全量微调（Lester et al., 2021）。P-Tuning v2 把提示铺到每一层，在 330M–10B 的 NLU 与序列标注任务上全面可比全量微调（Liu et al., 2022a）。这类方法参数极少、实现简单，但占用上下文长度，生成任务稳定性弱于 LoRA。
+**（2）重参数化（Reparameterized）：LoRA 及低秩变体。** LoRA 假设权重更新具有低秩性，用 ΔW=BA 逼近，训练后合并回原权重，推理零额外开销（Hu et al., 2022）。这使它成为工程主流，并衍生出一条密集的改进链：AdaLoRA 按重要性动态分配秩预算（Zhang et al., 2023）；QLoRA 用 NF4、双重量化与分页优化器把基座压到 4-bit（Dettmers et al., 2023）；DoRA 把权重拆成幅度与方向分别学习（Liu et al., 2024）；LoRA+ 为 A、B 设不同学习率，换来 1–2% 提升与最高约 2 倍加速（Hayou et al., 2024）；VeRA 共享随机矩阵、只学缩放向量，把参数降到 LoRA 的约 1/10（Kopiczko et al., 2024）；Compacter 也属综述的重参数化方向，用 Kronecker 积与超复数乘法降低 adapter 权重复杂度（Karimi Mahabadi et al., 2021）；PiSSA 用主奇异成分初始化，GSM8K 上 72.86% 对 LoRA 的 67.7%，QPiSSA 86.05% 对 QLoRA 的 81.73%（Meng et al., 2024）；LoFT 把 Adam 一阶/二阶动量也投影到低秩子空间，省掉 α 调参（Tastan et al., 2026）；GateRA 在 LoRA 分支上加 token 级门控（Ou et al., 2026）。
 
-**（4）稀疏 / 选择性 / 表示编辑。** BitFit 只调 bias，BERT-base/large 上约 0.09%/0.08% 参数，中小数据上追平全量微调（Ben Zaken et al., 2022）。IA3 只学 K、V、FFN 的缩放向量，0.01% 参数，在 few-shot 上优于 in-context learning（Liu et al., 2022b）。OFT 用正交变换保持超球能量，服务扩散模型适配（Qiu et al., 2023）。ReFT 直接在隐藏表示上做低秩线性干预，参数效率比 LoRA 高 15–65 倍（Wu et al., 2024）。TARE 在 FFN 后按 token 选 top-k 表示编辑器，仅 0.0392% 参数，在 LLaMA-3-8B 知识推理 86.7%、数学推理 76.7%，RoBERTa GLUE 88.3%（Wang and Zhao, 2026）。Subtractive Fine-tuning 反向操作，把冗余模块替换为 filter block，参数减少 12%，VTAB 上 74.04% 对全量微调 65.57%（Jiang et al., 2026b）。
+**（3）加性（Additive，续）：输入侧软提示。** Prefix-Tuning 在每层 K/V 前拼可训练前缀，0.1% 参数在低资源生成任务上反超全量微调（Li and Liang, 2021）。Prompt Tuning 把软提示简化为输入前的一段向量，T5-11B 上追平全量微调（Lester et al., 2021）。P-Tuning v2 把提示铺到每一层，在 330M–10B 的 NLU 与序列标注任务上全面可比全量微调（Liu et al., 2022a）。这类方法参数极少、实现简单，但占用上下文长度，生成任务稳定性弱于 LoRA。
 
-### 2.2 四类路线对比
+**（4）选择性（Selective）与扩展方法。** BitFit 只调 bias，BERT-base/large 上约 0.09%/0.08% 参数，中小数据上追平全量微调（Ben Zaken et al., 2022）。IA³ 属综述的加性激活变换：只学 K、V、FFN 的缩放向量，0.01% 参数，在 few-shot 上优于 in-context learning（Liu et al., 2022b）。OFT 用正交变换保持超球能量，服务扩散模型适配（Qiu et al., 2023）。ReFT 直接在隐藏表示上做低秩线性干预，参数效率比 LoRA 高 15–65 倍（Wu et al., 2024）。TARE 在 FFN 后按 token 选 top-k 表示编辑器，仅 0.0392% 参数，在 LLaMA-3-8B 知识推理 86.7%、数学推理 76.7%，RoBERTa GLUE 88.3%（Wang and Zhao, 2026）。Subtractive Fine-tuning 反向操作，把冗余模块替换为 filter block，参数减少 12%，VTAB 上 74.04% 对全量微调 65.57%（Jiang et al., 2026b）。
 
-| 路线 | 代表方法 | 可训练参数占比 | 推理开销 | 主要优势 | 主要短板 |
+### 2.2 主要方法对比（按综述四类归纳）
+
+| 综述类别 | 代表方法 | 可训练参数占比 | 推理开销 | 主要优势 | 主要短板 |
 |---|---|---|---|---|---|
-| Adapter | Houlsby、AdapterFusion、Compacter、LLaMA-Adapter | 0.047%–3.6% | 串行增层，吞吐下降 | 模块化、可插拔、多任务融合 | 推理变慢，跨任务不共享 |
-| LoRA | LoRA、AdaLoRA、QLoRA、DoRA、LoRA+、VeRA、PiSSA、LoFT、GateRA | 约 0.01%–1%（随 rank） | 合并后为零 | 效果接近全量微调，易部署 | 低秩容量有限，rank/目标模块依赖经验 |
-| Prompt/Prefix | Prefix-Tuning、Prompt Tuning、P-Tuning v2 | 0.1%–3% | 占用上下文与 KV 计算 | 参数极少，不改结构 | 挤占输入长度，生成任务不稳 |
-| 稀疏/表示编辑 | BitFit、IA3、OFT、ReFT、TARE、SFP | 0.01%–0.08%，或按干预维度 | 多数为零或很小 | 极省参数，可解释 | 容量小，复杂任务易触顶 |
+| 加性：Adapter | Houlsby、AdapterFusion、LLaMA-Adapter | 0.047%–3.6% | 串行增层，吞吐下降 | 模块化、可插拔、多任务融合 | 推理变慢，跨任务不共享 |
+| 加性：软提示/激活变换 | Prefix-Tuning、Prompt Tuning、P-Tuning v2、IA³、SSF、IPA | 0.01%–3% | 占用上下文与 KV 计算 | 参数极少，不改结构 | 挤占输入长度，生成任务不稳 |
+| 选择性 | BitFit、Diff Pruning、FishMask、LT-SFT | 0.01%–0.09% | 多数为零或很小 | 实现简单、参数极少 | 表达能力受所选参数限制 |
+| 重参数化 | LoRA、AdaLoRA、QLoRA、DoRA、LoRA+、VeRA、Compacter、PiSSA、LoFT、GateRA | 约 0.01%–1%（随 rank） | 合并后为零 | 效果接近全量微调，易部署 | 低秩容量有限，rank/目标模块依赖经验 |
+| 混合 | UniPELT、S4、MAM Adapter、NOAH/AUTOPEFT、LLM-Adapters | 取决于组合 | 取决于组合 | 可组合多种方法优势 | 设计与调参成本高 |
+| 扩展方向（非综述原始四类） | OFT、ReFT、TARE、SFP | 按干预维度 | 多数为零或很小 | 极省参数，可解释 | 容量小，复杂任务易触顶，通用性待验证 |
 
 ### 2.3 2024–2026 年的五个新动向
 
@@ -44,6 +48,8 @@ PEFT 的意义不只是“省显存”，它改变了模型定制的经济结构
 5. **数据与约束侧的效率。** DUCL 用难度-效用联合打分重排课程（Jiang et al., 2026a）；Skill-Aware 蒸馏只选 1,000 条弱技能样本，在 5 个数学基准上比随机 SFT 高 1.6%/1.4%（Zhang et al., 2026）；DP-SFT 把隐私噪声只注入任务子空间（Zheng et al., 2026）；TraDy 用动态通道重采样做到 99% 激活稀疏、97% 权重导数 FLOPs 下降（Quélennec et al., 2026）。**效率竞争正从“参数”扩展到“数据、隐私、内存”。**
 
 ### 2.4 30 篇核心文献清单
+
+> 注：下表“路线”列是本文按具体机制细分的分析标签，不替代综述的 Additive / Selective / Reparameterized / Hybrid 四类 taxonomy。具体地，Compacter 归入重参数化，IA³ 归入加性，UniPELT 归入混合；OFT、ReFT、TARE、数据选择与隐私类工作属于综述之后或综述之外的扩展方向。
 
 | # | 年份 | 文献 | 路线 | 一句话贡献 |
 |---|---|---|---|---|
@@ -92,7 +98,7 @@ PEFT 的意义不只是“省显存”，它改变了模型定制的经济结构
 
 ### 3.3 Tim Dettmers：把 PEFT 推向普惠的量化派
 
-Dettmers 长期研究低比特深度学习（LLM.int8、bitsandbytes）。2023 年的 QLoRA 把 4-bit NormalFloat、双重量化、分页优化器与 LoRA 组合，使 65B 模型能在单张 48GB GPU 上微调，并保持 16-bit 全量微调的任务性能；Guanaco 在 Vicuna 榜达到 ChatGPT 的 99.3%，单卡训练约 24 小时（Dettmers et al., 2023）。这项工作把 PEFT 从“实验室省参数”变成“个人开发者可用”，也让“量化 + 低秩”成为私有化部署的标准配方。他代表“**系统主义**”：真正的效率来自算法、数值格式与内存管理的联合设计。
+Dettmers 长期研究低比特深度学习（LLM.int8、bitsandbytes）。2023 年的 QLoRA 把 4-bit NormalFloat、双重量化、分页优化器与 LoRA 组合，使 65B 模型能在单张 48GB GPU 上微调，性能接近 16-bit 全量微调；Guanaco 在 Vicuna 榜达到 ChatGPT 的 99.3%，单卡训练约 24 小时（Dettmers et al., 2023）。这项工作把 PEFT 从“实验室省参数”变成“个人开发者可用”，也让“量化 + 低秩”成为私有化部署的标准配方。他代表“**系统主义**”：真正的效率来自算法、数值格式与内存管理的联合设计。
 
 **补充说明**：P-Tuning 系列的 Xiao Liu、AdapterHub 与 AdapterFusion 的 Jonas Pfeiffer、DoRA 的 Shih-Yang Liu 也是本报告收录路线中的重要作者。本节的取舍服务于结构、重参数化、系统三条主线的叙述，不构成对学者整体贡献或影响力的排序。
 

@@ -1,0 +1,82 @@
+{
+  "max_length": 4096,
+  "template": "MiniCPM5 training template from train_lora.py",
+  "base_model": "data/model/MiniCPM5-1B",
+  "splits": {
+    "train": {
+      "input_rows": 41984,
+      "kept_rows": 41980,
+      "removed_overlength_rows": 4,
+      "lengths_before_filtering": {
+        "count": 41984,
+        "min": 17,
+        "p50": 182,
+        "p95": 485,
+        "p99": 875,
+        "max": 5085,
+        "mean": 218.385
+      },
+      "lengths_after_filtering": {
+        "count": 41980,
+        "min": 17,
+        "p50": 182,
+        "p95": 485,
+        "p99": 873,
+        "max": 3898,
+        "mean": 217.965
+      },
+      "max_length": 4096,
+      "overlength_samples": [
+        {
+          "line": 12152,
+          "length": 4246
+        },
+        {
+          "line": 20501,
+          "length": 5048
+        },
+        {
+          "line": 31275,
+          "length": 4124
+        },
+        {
+          "line": 34931,
+          "length": 5085
+        }
+      ],
+      "source": "data\\sft_math\\train.jsonl",
+      "source_sha256": "561868a1c7f10e7c2194515be406046774b64c609b5485881ea2e05e1918a9bc",
+      "output": "data\\sft_math\\long_4096\\train.jsonl",
+      "output_sha256": "b0b5d45e4b71e340a9f215c6619b1754518ec8412cd8ad5eb20db6507ccf0ddd"
+    },
+    "valid": {
+      "input_rows": 4665,
+      "kept_rows": 4665,
+      "removed_overlength_rows": 0,
+      "lengths_before_filtering": {
+        "count": 4665,
+        "min": 19,
+        "p50": 181,
+        "p95": 485,
+        "p99": 875,
+        "max": 3541,
+        "mean": 218.707
+      },
+      "lengths_after_filtering": {
+        "count": 4665,
+        "min": 19,
+        "p50": 181,
+        "p95": 485,
+        "p99": 875,
+        "max": 3541,
+        "mean": 218.707
+      },
+      "max_length": 4096,
+      "overlength_samples": [],
+      "source": "data\\sft_math\\valid.jsonl",
+      "source_sha256": "98d978e6405b97d03a130d16ae11b62a5ab4cdfda956146ee44ca84898987b81",
+      "output": "data\\sft_math\\long_4096\\valid.jsonl",
+      "output_sha256": "25e6d59bd0055c11bf5ed6a456177659d65dd55ad5e89ac2efb4769a1e91930e"
+    }
+  }
+}
