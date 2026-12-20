@@ -348,3 +348,53 @@ Trainer 从 global step 3,937 恢复，完成到 5,248，共新增 1,312 个 opt
 续训后的验证 loss 为 1.043525，高于原最佳 1.008796；mean token accuracy 为 0.767581，也低于原最佳的 0.770818。**仅从验证 loss 看，这次从最后一步开始的 4,096 token 续训没有改善模型选择指标。**验证 loss 只用于诊断 checkpoint，最终解题能力仍以 GSM8K test 为准。
 
 最终 adapter 为 89,697,856 字节，共 336 个张量，全部有限且存在非零值；SHA-256 为 `a4979be9c94932b7cc12eea4db0f7cd57cdb3940c8c48990bfdd611b4cb35b03`。完整配置和日志见 [config.json](../../experiments/task_1/LoRA/summary/math-lora-bf16-4096-continued-v1/config.json) 与 [train_metrics.json](../../experiments/task_1/LoRA/summary/math-lora-bf16-4096-continued-v1/train_metrics.json)。
+
+### 11.5 GSM8K 独立评测
+
+续训 adapter 使用全新评测 Run ID `math-lora-bf16-4096-continued-eval-v2`，产物见 [test/math-lora-bf16-4096-continued-eval-v2](../../experiments/task_1/LoRA/test/math-lora-bf16-4096-continued-eval-v2)。评测口径与第 7 节完全一致：全部 1,319 题、相同 Prompt、贪心解码、`max_new_tokens=512`、相同答案抽取和数值归一化。基座预测复用 `math-lora-bf16-v1` 的完整文件（SHA-256 `41f03cd295d805ce788b93d68e1159e2dada62457eeba1906701ed14dbf99957`），避免重复生成。adapter 经配置、张量有限性、非零值和重载检查后加载。
+
+评测脚本已改为逐条追加预测并定期落盘，支持 `--resume`。前一次后台任务在 419/1319 处消失后，使用同一 Run ID 续跑，已落盘的 419 条结果被完整复用；最终文件仍为 1,319 行，未覆盖历史 run。
+
+| 指标 | 原始基座 | 原 LoRA `math-lora-bf16-v1` | 4096 续训 LoRA | 续训 vs 原 LoRA |
+|---|---:|---:|---:|---:|
+| 正确题数 | 575 | 748 | **768** | +20 |
+| **准确率** | **43.5936%** | **56.7096%** | **58.2259%** | **+1.5163 pp** |
+| 无法解析 | 50（3.7908%） | 0（0%） | 1（0.0758%） | +1 |
+| 生成截断 | 1,033（78.3169%） | 15（1.1372%） | 6（0.4549%） | -9 |
+| 答案标记命中 | 529（40.1061%） | 1,189（90.1440%） | 1,146（86.8840%） | -43 |
+| 平均生成 token | 485.71 | 120.10 | 114.89 | -5.21 |
+
+相对基座，续训 adapter 的准确率提升 14.6323 个百分点；相对原 LoRA，点估计提升 1.5163 个百分点，且截断率进一步下降。但答案标记命中率略低于原 LoRA，并有 1 题无法解析。汇总见 [metrics.json](../../experiments/task_1/LoRA/test/math-lora-bf16-4096-continued-eval-v2/metrics.json)。
+
+逐题配对结果：
+
+| 对照 | 两者都正确 | 仅对照正确 | 仅续训正确 | 两者都错误 | 净变化 | McNemar 精确检验 p |
+|---|---:|---:|---:|---:|---:|---:|
+| 基座 vs 续训 | 462 | 113 | 306 | 438 | +193 | \(1.23\times10^{-21}\) |
+| 原 LoRA vs 续训 | 651 | 97 | 117 | 454 | +20 | 0.1939 |
+
+续训相对基座的 419 个不一致样本高度偏向续训正确，差异极显著；相对原 LoRA 的 214 个不一致样本中，117 题续训独对、97 题原 LoRA 独对，精确 McNemar 检验不能拒绝两者准确率相同的原假设。两份 adapter 有 1,202/1,319 题的回答文本发生变化，说明续训确实改变了生成行为，但尚不足以支持「准确率显著优于原 LoRA」的结论。
+
+### 11.6 小结与复现
+
+这次从原训练**最后一步**继续、以 4,096 token 样本训练的实验得到两条并不一致的信号：验证 loss 从原最佳 1.008796 升到 1.043525，模型选择指标变差；但独立 GSM8K test 的点估计从 56.71% 升到 58.23%，截断更少、生成更短。考虑配对检验结果，合理结论是：**4,096 token 续训没有表现出可确证的准确率退化，也没有提供统计上显著的准确率增益**；它更明确的作用是缩短输出并减少截断。由于起点不是原最佳 checkpoint，不能把该结果外推为「从最佳模型继续训练会提升」。
+
+复现命令：
+
+```powershell
+python experiments/task_1/scripts/train_lora.py `
+  --run-id math-lora-bf16-4096-continued-v1 `
+  --train-data data/sft_math/long_4096/train.jsonl `
+  --valid-data data/sft_math/long_4096/valid.jsonl `
+  --resume-from-checkpoint experiments/task_1/LoRA/checkpoint/math-lora-bf16-v1/checkpoint-3936 `
+  --max-length 4096 --micro-batch-size 4 --gradient-accumulation-steps 8 --epochs 4
+
+python experiments/task_1/scripts/evaluate_math.py `
+  --adapter experiments/task_1/LoRA/tuning/math-lora-bf16-4096-continued-v1 `
+  --run-id math-lora-bf16-4096-continued-eval-v2
+
+# 若评测中断，使用同一 Run ID 续跑：
+python experiments/task_1/scripts/evaluate_math.py `
+  --adapter experiments/task_1/LoRA/tuning/math-lora-bf16-4096-continued-v1 `
+  --run-id math-lora-bf16-4096-continued-eval-v2 --resume
+```
